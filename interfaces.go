@@ -254,10 +254,12 @@ type FeeHistoryReader interface {
 // FeeHistory provides recent fee market data that consumers can use to determine
 // a reasonable maxPriorityFeePerGas value.
 type FeeHistory struct {
-	OldestBlock  *big.Int     // block corresponding to first response value
-	Reward       [][]*big.Int // list every txs priority fee per block
-	BaseFee      []*big.Int   // list of each block's base fee
-	GasUsedRatio []float64    // ratio of gas used out of the total available limit
+	OldestBlock      *big.Int     // block corresponding to first response value
+	Reward           [][]*big.Int // list every txs priority fee per block
+	BaseFee          []*big.Int   // list of each block's base fee
+	GasUsedRatio     []float64    // ratio of gas used out of the total available limit
+	BlobBaseFee      []*big.Int   // blob base fee per block, including the next block; nil if omitted
+	BlobGasUsedRatio []float64    // fraction of available blob gas used per block; nil if omitted
 }
 
 // A PendingStateReader provides access to the pending state, which is the result of all

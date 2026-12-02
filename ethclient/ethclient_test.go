@@ -19,6 +19,7 @@ package ethclient_test
 import (
 	"bytes"
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"math/big"
@@ -441,10 +442,51 @@ func testStatusFunctions(t *testing.T, client *rpc.Client) {
 			big.NewInt(765625000),
 			big.NewInt(671627818),
 		},
-		GasUsedRatio: []float64{0.008912678667376286},
+		GasUsedRatio:     []float64{0.008912678667376286},
+		BlobBaseFee:      []*big.Int{big.NewInt(1), big.NewInt(1)},
+		BlobGasUsedRatio: []float64{0},
 	}
 	if !reflect.DeepEqual(history, want) {
 		t.Fatalf("FeeHistory result doesn't match expected: (got: %v, want: %v)", history, want)
+	}
+}
+
+type feeHistoryService struct {
+	result json.RawMessage
+}
+
+func (s feeHistoryService) FeeHistory(count, last string, percentiles []float64) json.RawMessage {
+	return s.result
+}
+
+func TestFeeHistoryBlobFields(t *testing.T) {
+	for _, test := range []struct {
+		name     string
+		response string
+		fees     []*big.Int
+		ratios   []float64
+	}{
+		{"omitted", `{}`, nil, nil},
+		{"empty", `{"baseFeePerBlobGas":[],"blobGasUsedRatio":[]}`, []*big.Int{}, []float64{}},
+		{"populated", `{"baseFeePerBlobGas":["0x1","0x10000000000000000"],"blobGasUsedRatio":[0.5]}`,
+			[]*big.Int{big.NewInt(1), new(big.Int).Lsh(big.NewInt(1), 64)}, []float64{0.5}},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			srv := rpc.NewServer()
+			defer srv.Stop()
+			if err := srv.RegisterName("eth", feeHistoryService{json.RawMessage(test.response)}); err != nil {
+				t.Fatal(err)
+			}
+			client := ethclient.NewClient(rpc.DialInProc(srv))
+			defer client.Close()
+			got, err := client.FeeHistory(t.Context(), 1, nil, []float64{})
+			if err != nil {
+				t.Fatal(err)
+			}
+			if !reflect.DeepEqual(got.BlobBaseFee, test.fees) || !reflect.DeepEqual(got.BlobGasUsedRatio, test.ratios) {
+				t.Fatalf("got blob fees %#v, ratios %#v; want %#v, %#v", got.BlobBaseFee, got.BlobGasUsedRatio, test.fees, test.ratios)
+			}
+		})
 	}
 }
 
